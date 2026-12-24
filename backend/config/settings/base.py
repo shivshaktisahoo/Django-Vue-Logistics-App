@@ -113,23 +113,11 @@ STORAGES = {
 REDIS_URL = env("REDIS_URL", default="")
 # Upstash (and most managed Redis) is TLS-only: rediss://
 _REDIS_SSL = {"ssl_cert_reqs": ssl.CERT_REQUIRED} if REDIS_URL.startswith("rediss://") else None
-if REDIS_URL:
-    CACHES = {
-        "default": {
-            "BACKEND": "django_redis.cache.RedisCache",
-            "LOCATION": REDIS_URL,
-            "OPTIONS": {
-                "CLIENT_CLASS": "django_redis.client.DefaultClient",
-                # A free Redis instance can be unreachable or over quota. Throttles use
-                # the cache, so an outage must degrade to "no cache", not a 500.
-                "IGNORE_EXCEPTIONS": True,
-                "SOCKET_CONNECT_TIMEOUT": 1,
-                "SOCKET_TIMEOUT": 1,
-            },
-        }
-    }
-else:
-    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# Throttles are the only cache consumer, and they sit in front of every auth endpoint.
+# A free Redis instance can be unreachable, over quota or misconfigured; in that case
+# a Redis-backed cache turns every login/demo click into a 500. Keep the cache in-process
+# and reserve REDIS_URL for the Celery broker only.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 # ---- Celery ----
 CELERY_BROKER_URL = REDIS_URL or "memory://"
